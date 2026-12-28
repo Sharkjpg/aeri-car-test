@@ -1,7 +1,7 @@
 name: Build Aeri with the Android Auto fix
 
 # Builds github.com/grapedjuice/aeri-mobile with android-auto-fix.patch (packed below).
-# Read-only, no secrets. Signed with a debug key: it does not install over the official app.
+# Read-only, no secrets. Signed with a debug key: it installs beside the official app as "Aeri Fix".
 on:
   workflow_dispatch:
   push:
@@ -36,6 +36,11 @@ jobs:
           y/0ArjIdrRcHAAA=
           PATCH
           git apply --stat --apply "$RUNNER_TEMP/car.patch"
+          # An ID and a name of its own, to install beside the official app.
+          sed -i 's/applicationId = "app.aerimusic.android"/applicationId = "app.aerimusic.android.autofix"/' app/build.gradle.kts
+          sed -i 's|<string name="app_name">Aeri</string>|<string name="app_name">Aeri Fix</string>|' app/src/main/res/values/strings.xml
+          grep -q 'android.autofix"' app/build.gradle.kts
+          grep -q '>Aeri Fix<' app/src/main/res/values/strings.xml
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -61,7 +66,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: aeri-android-auto-fix
+          name: aeri-fix-side-by-side
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 7
