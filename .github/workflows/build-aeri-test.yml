@@ -1,0 +1,94 @@
+name: Build Aeri car test
+
+# Builds a test APK of github.com/grapedjuice/aeri-mobile with a small patch (aeri-car-test.patch,
+# packed below). Read-only, no secrets. It installs beside the real app as "Aeri Test".
+on:
+  workflow_dispatch:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: grapedjuice/aeri-mobile
+          ref: 551218968a1cb761130d0714202796ba2167f691
+          persist-credentials: false
+
+      - name: Apply the patch
+        run: |
+          base64 -d <<'PATCH' | gunzip > "$RUNNER_TEMP/car.patch"
+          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
+          PATCH
+          git apply --stat --apply "$RUNNER_TEMP/car.patch"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          cache-provider: basic
+
+      - name: Set up the Android SDK
+        run: |
+          ndk=$(sed -n 's/^ *ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null
+          if [ ! -d "$ANDROID_HOME/ndk/$ndk" ]; then
+            "$sdkmanager" "ndk;$ndk" > /dev/null
+          fi
+
+      - name: Build the APK
+        run: ./gradlew :app:assembleRelease
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aeri-test-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7

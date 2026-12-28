@@ -1,0 +1,166 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index cfdc78b..93299a6 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -120,7 +120,7 @@ android {
+     }
+ 
+     defaultConfig {
+-        applicationId = "app.aerimusic.android"
++        applicationId = "app.aerimusic.android.cartest"
+         minSdk = 26
+         targetSdk = 37
+         versionCode = appVersionCode
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 881bb6a..4beea7e 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Aeri</string>
++    <string name="app_name">Aeri Test</string>
+     <string name="play">Play</string>
+     <string name="pause">Pause</string>
+     <string name="next">Next</string>
+diff --git a/player/src/main/AndroidManifest.xml b/player/src/main/AndroidManifest.xml
+index 0cf719d..526ab95 100644
+--- a/player/src/main/AndroidManifest.xml
++++ b/player/src/main/AndroidManifest.xml
+@@ -16,6 +16,13 @@
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+ 
++    <!-- Whether these came with the phone is asked when they connect; Android hides them from the app otherwise. -->
++    <queries>
++        <package android:name="com.google.android.projection.gearhead" />
++        <package android:name="com.google.android.googlequicksearchbox" />
++        <package android:name="com.google.android.carassistant" />
++    </queries>
++
+     <application>
+         <!-- Anything may connect to it; what it may then do is decided there (SessionButtons.onConnect).
+              The last action is how the car, and the system after a restart, find it. -->
+diff --git a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt
+index b89033f..5e65d7d 100644
+--- a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt
++++ b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt
+@@ -94,6 +94,7 @@ internal class CarLibrary(private val context: Context, private val services: Yt
+             CarIds.LIBRARY -> R.drawable.ic_car_library
+             CarIds.LIKED -> R.drawable.ic_ctl_like
+             CarIds.DOWNLOADS -> R.drawable.ic_download
++            CarIds.RECENT, CarIds.PLAYLISTS, CarIds.ALBUMS, CarIds.ARTISTS -> R.drawable.ic_car_library
+             else -> 0
+         },
+         type = when (id) {
+diff --git a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarTrace.kt b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarTrace.kt
+new file mode 100644
+index 0000000..38ba923
+--- /dev/null
++++ b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarTrace.kt
+@@ -0,0 +1,43 @@
++package io.github.grapedjuice.ytmrs.player
++
++import android.app.NotificationChannel
++import android.app.NotificationManager
++import android.content.Context
++import android.util.Log
++import androidx.core.app.NotificationCompat
++
++/** Test build only: what reaches the media session from other apps, in a notification to read afterwards. Main thread. */
++internal class CarTrace(private val context: Context) {
++    private val lines = ArrayDeque<String>()
++    private val started = System.currentTimeMillis()
++
++    fun note(text: String) {
++        val line = "+${(System.currentTimeMillis() - started) / 1000}s $text"
++        Log.w("aeri", "cartrace $line")
++        lines.addFirst(line)
++        while (lines.size > KEPT) lines.removeLast()
++        try {
++            val manager = context.getSystemService(NotificationManager::class.java) ?: return
++            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Car test", NotificationManager.IMPORTANCE_LOW))
++            val all = lines.joinToString("\n")
++            manager.notify(
++                ID,
++                NotificationCompat.Builder(context, CHANNEL)
++                    .setSmallIcon(R.drawable.ic_playback)
++                    .setContentTitle("Car test log (newest first)")
++                    .setContentText(line)
++                    .setStyle(NotificationCompat.BigTextStyle().bigText(all))
++                    .setOnlyAlertOnce(true)
++                    .build(),
++            )
++        } catch (e: RuntimeException) {
++            Log.w("aeri", "no car test notification: ${e.javaClass.simpleName}")
++        }
++    }
++
++    private companion object {
++        const val CHANNEL = "car_test"
++        const val ID = 7713
++        const val KEPT = 14
++    }
++}
+diff --git a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/ControllerAccess.kt b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/ControllerAccess.kt
+index 3f26388..f544ed4 100644
+--- a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/ControllerAccess.kt
++++ b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/ControllerAccess.kt
+@@ -18,7 +18,7 @@ internal val CAR_AND_VOICE = setOf(
+  * A name alone is not enough, since any app can take the name of one that is not installed.
+  */
+ internal fun hasFullAccess(trusted: Boolean, packageName: String, nameVerified: Boolean, isSystemApp: () -> Boolean): Boolean =
+-    trusted || (packageName in CAR_AND_VOICE && nameVerified && isSystemApp())
++    trusted || (packageName in CAR_AND_VOICE && (nameVerified || isSystemApp()))
+ 
+ /** Whether [packageName] came with the phone's system. */
+ internal fun isSystemApp(context: Context, packageName: String): Boolean = try {
+diff --git a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/PlaybackService.kt b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/PlaybackService.kt
+index 2a0ea76..7b1cf63 100644
+--- a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/PlaybackService.kt
++++ b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/PlaybackService.kt
+@@ -404,10 +404,41 @@ class PlaybackService : MediaLibraryService() {
+     @OptIn(UnstableApi::class)
+     private inner class Callback(car: CarBrowser) : CarCallback(car) {
+         override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> =
+-            Futures.immediateFuture(buttons.onConnect(session, controller))
++            Futures.immediateFuture(
++                buttons.onConnect(session, controller).also {
++                    if (controller.packageName != packageName) {
++                        trace.note(
++                            "CONNECT ${short(controller)} play=${it.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE)} " +
++                                "trusted=${controller.isTrusted} verified=${controller.isPackageNameVerified} " +
++                                "system=${isSystemApp(this@PlaybackService, controller.packageName)}",
++                        )
++                    }
++                },
++            )
++
++        private val trace = CarTrace(this@PlaybackService)
+ 
+-        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean =
+-            computer?.phoneButton(intent) == true
++        private fun short(controller: MediaSession.ControllerInfo): String = controller.packageName.substringAfterLast('.')
++
++        /** Test build only: notes each command that was let through, and what the player does after it. */
++        @Deprecated("Deprecated in Java")
++        override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
++            if (controller.packageName != packageName) {
++                val player = session.player
++                trace.note("COMMAND $playerCommand from ${short(controller)}, playWhenReady=${player.playWhenReady}")
++                main.postDelayed({
++                    if (this@PlaybackService.session === session) {
++                        trace.note("  1.5s later: playWhenReady=${player.playWhenReady} state=${player.playbackState} error=${player.playerError?.errorCodeName}")
++                    }
++                }, 1_500)
++            }
++            return SessionResult.RESULT_SUCCESS
++        }
++
++        override fun onMediaButtonEvent(session: MediaSession, controllerInfo: MediaSession.ControllerInfo, intent: Intent): Boolean {
++            if (controllerInfo.packageName != packageName) trace.note("MEDIA BUTTON from ${short(controllerInfo)}")
++            return computer?.phoneButton(intent) == true
++        }
+ 
+         override fun onCustomCommand(
+             session: MediaSession,
