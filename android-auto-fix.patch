@@ -1,0 +1,30 @@
+diff --git a/player/src/main/AndroidManifest.xml b/player/src/main/AndroidManifest.xml
+index 0cf719d..1345a8d 100644
+--- a/player/src/main/AndroidManifest.xml
++++ b/player/src/main/AndroidManifest.xml
+@@ -16,6 +16,13 @@
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+ 
++    <!-- The car and the Assistant: Android hides other apps from this one, and one that can't be looked up is not trusted to control playback (ControllerAccess). -->
++    <queries>
++        <package android:name="com.google.android.projection.gearhead" />
++        <package android:name="com.google.android.googlequicksearchbox" />
++        <package android:name="com.google.android.carassistant" />
++    </queries>
++
+     <application>
+         <!-- Anything may connect to it; what it may then do is decided there (SessionButtons.onConnect).
+              The last action is how the car, and the system after a restart, find it. -->
+diff --git a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt
+index b89033f..5e65d7d 100644
+--- a/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt
++++ b/player/src/main/kotlin/io/github/grapedjuice/ytmrs/player/CarLibrary.kt
+@@ -94,6 +94,7 @@ internal class CarLibrary(private val context: Context, private val services: Yt
+             CarIds.LIBRARY -> R.drawable.ic_car_library
+             CarIds.LIKED -> R.drawable.ic_ctl_like
+             CarIds.DOWNLOADS -> R.drawable.ic_download
++            CarIds.RECENT, CarIds.PLAYLISTS, CarIds.ALBUMS, CarIds.ARTISTS -> R.drawable.ic_car_library
+             else -> 0
+         },
+         type = when (id) {
